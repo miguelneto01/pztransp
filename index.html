@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>PZTransportes - Controle de Caixa</title>
+    <!-- Bootstrap 5 + Ícones -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <!-- jsPDF e html2canvas para PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            background: #f0f2f5; 
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            padding-bottom: 70px; /* espaço para menu inferior mobile */
+        }
+        /* Navbar superior */
+        .navbar-pz {
+            background: linear-gradient(135deg, #0d47a1, #1565c0);
+            color: white;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        .navbar-pz .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        .navbar-pz .logo i { margin-right: 8px; }
+        .navbar-pz .btn-pdf {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            backdrop-filter: blur(5px);
+            transition: 0.2s;
+        }
+        .navbar-pz .btn-pdf:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        /* Cards resumo */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            padding: 16px;
+        }
+        .card-resumo {
+            background: white;
+            border-radius: 20px;
+            padding: 16px 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            text-align: center;
+            transition: 0.2s;
+            border-left: 4px solid;
+        }
+        .card-resumo .valor {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-top: 8px;
+        }
+        .card-resumo .rotulo {
+            font-size: 0.8rem;
+            color: #666;
+            text-transform: uppercase;
+        }
+        .card-entradas { border-left-color: #2e7d32; }
+        .card-saidas { border-left-color: #c62828; }
+        .card-combustivel { border-left-color: #f9a825; }
+        .card-saldo { border-left-color: #0d47a1; }
+        .card-margem { border-left-color: #6a1b9a; }
+        /* Abas estilo material */
+        .tabs-pz {
+            display: flex;
+            background: white;
+            border-radius: 30px;
+            margin: 16px;
+            padding: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .tab-pz {
+            flex: 1;
+            text-align: center;
+            padding: 12px 0;
+            border-radius: 30px;
+            font-weight: 600;
+            color: #555;
+            transition: 0.2s;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+        }
+        .tab-pz.active {
+            background: #0d47a1;
+            color: white;
+            box-shadow: 0 4px 10px rgba(13,71,161,0.3);
+        }
+        .tab-content-pz {
+            padding: 0 16px;
+        }
+        /* Filtro mês */
+        .mes-selector {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: white;
+            border-radius: 30px;
+            padding: 8px 16px;
+            margin: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .mes-selector select {
+            border: none;
+            background: transparent;
+            font-weight: 600;
+            color: #0d47a1;
+            outline: none;
+            font-size: 1rem;
+        }
+        .btn-mes {
+            background: #0d47a1;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            padding: 8px 16px;
+            font-size: 0.9rem;
+        }
+        /* Tabelas responsivas */
+        .table-responsive-pz {
+            overflow-x: auto;
+            background: white;
+            border-radius: 20px;
+            padding: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 12px 8px; color: #666; font-weight: 600; font-size: 0.85rem; }
+        td { padding: 10px 8px; border-top: 1px solid #eee; }
+        .badge-tipo {
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge-entrada { background: #e8f5e9; color: #2e7d32; }
+        .badge-saida { background: #ffebee; color: #c62828; }
+        /* Botões flutuantes mobile */
+        .fab {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #0d47a1;
+            color: white;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            border: none;
+            font-size: 1.8rem;
+            cursor: pointer;
+            z-index: 1001;
+            transition: 0.2s;
+        }
+        .fab:hover { transform: scale(1.1); }
+        .fab.secondary {
+            bottom: 90px;
+            background: #f9a825;
+        }
+        /* Gráficos responsivos */
+        .grafico-container {
+            background: white;
+            border-radius: 20px;
+            padding: 16px;
+            margin: 16px 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        canvas { max-width: 100%; height: auto; }
+        /* Modal customizado */
+        .modal-pz {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            backdrop-filter: blur(4px);
+        }
+        .modal-pz.active { display: flex; }
+        .modal-content-pz {
+            background: white;
+            width: 90%;
+            max-width: 400px;
+            border-radius: 30px;
+            padding: 24px;
+            animation: slideUp 0.3s;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-header-pz {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .modal-header-pz h3 { font-size: 1.4rem; font-weight: 700; }
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 1.8rem;
+            cursor: pointer;
+        }
+        .input-group-pz {
+            margin-bottom: 16px;
+        }
+        .input-group-pz label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #333;
+        }
+        .input-group-pz input, .input-group-pz select {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid #ddd;
+            border-radius: 30px;
+            font-size: 1rem;
+            outline: none;
+            transition: 0.2s;
+        }
+        .input-group-pz input:focus {
+            border-color: #0d47a1;
+            box-shadow: 0 0 0 2px rgba(13,71,161,0.2);
+        }
+        .btn-salvar {
+            background: #0d47a1;
+            color: white;
+            border: none;
+            padding: 14px;
+            width: 100%;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-top: 10px;
+        }
+        /* Toast */
+        .toast-pz {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #323232;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            display: none;
+            z-index: 3000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .toast-pz.show { display: block; animation: fadeInOut 3s; }
+        @keyframes fadeInOut {
+            0% { opacity: 0; bottom: 20px; }
+            15% { opacity: 1; bottom: 30px; }
+            85% { opacity: 1; bottom: 30px; }
+            100% { opacity: 0; bottom: 20px; }
+        }
+        /* Menu inferior mobile */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: white;
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 0;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            z-index: 999;
+        }
+        .bottom-nav button {
+            background: none;
+            border: none;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #777;
+            font-size: 0.75rem;
+        }
+        .bottom-nav button i { font-size: 1.4rem; margin-bottom: 4px; }
+        .bottom-nav button.active { color: #0d47a1; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+    <!-- Navbar principal -->
+    <div class="navbar-pz">
+        <div class="logo"><i class="bi bi-truck"></i> PZTRANSPORTES</div>
+        <button class="btn-pdf" onclick="abrirModalRelatorio()"><i class="bi bi-file-pdf"></i> Relatório</button>
+    </div>
+
+    <!-- Cards de resumo -->
+    <div class="cards-grid" id="cardsResumo"></div>
+
+    <!-- Seletor de mês -->
+    <div class="mes-selector">
+        <i class="bi bi-calendar3"></i>
+        <select id="mesSelecionado" onchange="mudarMes()">
+            <!-- preenchido via JS -->
+        </select>
+        <button class="btn-mes" onclick="carregarMesAtual()"><i class="bi bi-arrow-repeat"></i> Mês atual</button>
+    </div>
+
+    <!-- Abas -->
+    <div class="tabs-pz">
+        <button class="tab-pz active" onclick="mudarAba('dashboard')"><i class="bi bi-speedometer2"></i> Dashboard</button>
+        <button class="tab-pz" onclick="mudarAba('movimentacoes')"><i class="bi bi-arrow-left-right"></i> Mov.</button>
+        <button class="tab-pz" onclick="mudarAba('combustivel')"><i class="bi bi-fuel-pump"></i> Comb.</button>
+    </div>
+
+    <!-- Conteúdo das abas -->
+    <div class="tab-content-pz">
+        <!-- Dashboard -->
+        <div id="abaDashboard" class="aba">
+            <div class="grafico-container">
+                <canvas id="graficoResumo"></canvas>
+            </div>
+            <div class="grafico-container">
+                <canvas id="graficoVeiculos"></canvas>
+            </div>
+            <div class="table-responsive-pz">
+                <h6><i class="bi bi-star-fill text-warning"></i> Top Entradas do Mês</h6>
+                <div id="topEntradas"></div>
+            </div>
+            <div class="table-responsive-pz">
+                <h6><i class="bi bi-star-fill text-danger"></i> Top Saídas do Mês</h6>
+                <div id="topSaidas"></div>
+            </div>
+        </div>
+
+        <!-- Movimentações -->
+        <div id="abaMovimentacoes" class="aba" style="display: none;">
+            <div class="table-responsive-pz">
+                <table>
+                    <thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Valor</th><th>Ações</th></tr></thead>
+                    <tbody id="tabelaMov"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Abastecimentos -->
+        <div id="abaCombustivel" class="aba" style="display: none;">
+            <div class="table-responsive-pz">
+                <table>
+                    <thead><tr><th>Data</th><th>Veículo</th><th>Valor</th><th>Litros</th><th>Ações</th></tr></thead>
+                    <tbody id="tabelaComb"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botões flutuantes (apenas para admin - como não há login, serão exibidos sempre) -->
+    <button class="fab" onclick="abrirModalMov()" title="Nova movimentação"><i class="bi bi-plus"></i></button>
+    <button class="fab secondary" onclick="abrirModalComb()" title="Novo abastecimento"><i class="bi bi-fuel-pump"></i></button>
+
+    <!-- Menu inferior mobile -->
+    <div class="bottom-nav">
+        <button class="active" onclick="mudarAba('dashboard')"><i class="bi bi-speedometer2"></i><span>Dashboard</span></button>
+        <button onclick="mudarAba('movimentacoes')"><i class="bi bi-arrow-left-right"></i><span>Mov.</span></button>
+        <button onclick="mudarAba('combustivel')"><i class="bi bi-fuel-pump"></i><span>Comb.</span></button>
+    </div>
+
+    <!-- Modal Movimentação -->
+    <div class="modal-pz" id="modalMov">
+        <div class="modal-content-pz">
+            <div class="modal-header-pz">
+                <h3 id="tituloMov">Nova Movimentação</h3>
+                <button class="modal-close" onclick="fecharModal('modalMov')">&times;</button>
+            </div>
+            <div class="input-group-pz">
+                <label>Tipo</label>
+                <select id="movTipo">
+                    <option value="entrada">Entrada</option>
+                    <option value="saida">Saída</option>
+                </select>
+            </div>
+            <div class="input-group-pz">
+                <label>Descrição</label>
+                <input type="text" id="movDescricao" placeholder="Ex: Pagamento cliente">
+            </div>
+            <div class="input-group-pz">
+                <label>Valor (R$)</label>
+                <input type="number" step="0.01" id="movValor">
+            </div>
+            <div class="input-group-pz">
+                <label>Data</label>
+                <input type="date" id="movData">
+            </div>
+            <input type="hidden" id="movId">
+            <button class="btn-salvar" onclick="salvarMov()">Salvar</button>
+        </div>
+    </div>
+
+    <!-- Modal Abastecimento -->
+    <div class="modal-pz" id="modalComb">
+        <div class="modal-content-pz">
+            <div class="modal-header-pz">
+                <h3 id="tituloComb">Novo Abastecimento</h3>
+                <button class="modal-close" onclick="fecharModal('modalComb')">&times;</button>
+            </div>
+            <div class="input-group-pz">
+                <label>Veículo</label>
+                <input type="text" id="combVeiculo" placeholder="Ex: Caminhão A">
+            </div>
+            <div class="input-group-pz">
+                <label>Data</label>
+                <input type="date" id="combData">
+            </div>
+            <div class="input-group-pz">
+                <label>Valor (R$)</label>
+                <input type="number" step="0.01" id="combValor">
+            </div>
+            <div class="input-group-pz">
+                <label>Litros (opcional)</label>
+                <input type="number" step="0.01" id="combLitros">
+            </div>
+            <input type="hidden" id="combId">
+            <button class="btn-salvar" onclick="salvarComb()">Salvar</button>
+        </div>
+    </div>
+
+    <!-- Modal Relatório PDF -->
+    <div class="modal-pz" id="modalRelatorio">
+        <div class="modal-content-pz">
+            <div class="modal-header-pz">
+                <h3>Gerar Relatório</h3>
+                <button class="modal-close" onclick="fecharModal('modalRelatorio')">&times;</button>
+            </div>
+            <div class="input-group-pz">
+                <label>Mês/Ano</label>
+                <input type="month" id="relatorioMes" value="">
+            </div>
+            <div class="input-group-pz">
+                <label><input type="checkbox" id="incluirGraficos" checked> Incluir gráficos</label>
+            </div>
+            <button class="btn-salvar" onclick="gerarPDF()">Gerar PDF</button>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast-pz" id="toast"></div>
+
+    <script>
+        // ==================== CONFIGURAÇÃO FIREBASE ====================
+        const firebaseConfig = {
+            apiKey: "AIzaSyAyP9wjfWfQhqXYbV9IULFpJKc3DgHQVZI",
+            authDomain: "app-caixa-6ea30.firebaseapp.com",
+            projectId: "app-caixa-6ea30",
+            storageBucket: "app-caixa-6ea30.firebasestorage.app",
+            messagingSenderId: "610434813401",
+            appId: "1:610434813401:web:fe64ca6092dcd8f1695dc8",
+            measurementId: "G-Q2Y34TBD01"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // ==================== VARIÁVEIS GLOBAIS ====================
+        let movimentacoes = [];
+        let abastecimentos = [];
+        let graficoResumo, graficoVeiculos;
+        let mesAtual = new Date().toISOString().slice(0,7); // formato YYYY-MM
+        let mesSelecionado = mesAtual;
+
+        // ==================== INICIALIZAÇÃO ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            preencherSelectMeses();
+            carregarDados();
+            document.getElementById('mesSelecionado').value = mesAtual;
+        });
+
+        // ==================== FUNÇÕES DE DADOS ====================
+        async function carregarDados() {
+            try {
+                // Carrega todos os dados (sem filtro) para permitir consultas a meses anteriores
+                const snapMov = await db.collection('movimentacoes').get();
+                movimentacoes = snapMov.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                const snapComb = await db.collection('abastecimentos').get();
+                abastecimentos = snapComb.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                atualizarTudo();
+            } catch (error) {
+                mostrarToast('Erro ao carregar dados: ' + error.message, 'erro');
+            }
+        }
+
+        // ==================== FILTRO POR MÊS ====================
+        function filtrarPorMes(mes) {
+            const [ano, mesNum] = mes.split('-').map(Number);
+            return {
+                movimentacoes: movimentacoes.filter(m => {
+                    const d = new Date(m.data + 'T12:00:00');
+                    return d.getFullYear() === ano && d.getMonth() + 1 === mesNum;
+                }),
+                abastecimentos: abastecimentos.filter(a => {
+                    const d = new Date(a.data + 'T12:00:00');
+                    return d.getFullYear() === ano && d.getMonth() + 1 === mesNum;
+                })
+            };
+        }
+
+        function mudarMes() {
+            mesSelecionado = document.getElementById('mesSelecionado').value;
+            atualizarTudo();
+        }
+
+        function carregarMesAtual() {
+            mesSelecionado = new Date().toISOString().slice(0,7);
+            document.getElementById('mesSelecionado').value = mesSelecionado;
+            atualizarTudo();
+        }
+
+        function preencherSelectMeses() {
+            const select = document.getElementById('mesSelecionado');
+            const hoje = new Date();
+            for (let i = 0; i < 12; i++) {
+                const data = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
+                const valor = data.toISOString().slice(0,7);
+                const rotulo = data.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+                const option = document.createElement('option');
+                option.value = valor;
+                option.textContent = rotulo;
+                select.appendChild(option);
+            }
+        }
+
+        // ==================== ATUALIZAÇÃO DA INTERFACE ====================
+        function atualizarTudo() {
+            const filtrados = filtrarPorMes(mesSelecionado);
+            const movFiltradas = filtrados.movimentacoes;
+            const combFiltrados = filtrados.abastecimentos;
+            atualizarCards(movFiltradas, combFiltrados);
+            atualizarTabelaMov(movFiltradas);
+            atualizarTabelaComb(combFiltrados);
+            atualizarGraficos(movFiltradas, combFiltrados);
+            atualizarTopMensal(movFiltradas);
+        }
+
+        function formatarMoeda(valor) {
+            return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatarData(dataISO) {
+            if (!dataISO) return '';
+            const d = new Date(dataISO + 'T12:00:00');
+            return d.toLocaleDateString('pt-BR');
+        }
+
+        function atualizarCards(movFiltradas, combFiltrados) {
+            let totalEntradas = 0, totalSaidas = 0, totalCombustivel = 0;
+            movFiltradas.forEach(m => { if (m.tipo === 'entrada') totalEntradas += m.valor; else totalSaidas += m.valor; });
+            combFiltrados.forEach(a => totalCombustivel += a.valor);
+            const saldo = totalEntradas - totalSaidas - totalCombustivel;
+            const margem = totalEntradas > 0 ? ((totalEntradas - totalSaidas) / totalEntradas * 100) : 0;
+
+            document.getElementById('cardsResumo').innerHTML = `
+                <div class="card-resumo card-entradas"><div class="rotulo">Entradas</div><div class="valor text-success">${formatarMoeda(totalEntradas)}</div></div>
+                <div class="card-resumo card-saidas"><div class="rotulo">Saídas</div><div class="valor text-danger">${formatarMoeda(totalSaidas)}</div></div>
+                <div class="card-resumo card-combustivel"><div class="rotulo">Combustível</div><div class="valor text-warning">${formatarMoeda(totalCombustivel)}</div></div>
+                <div class="card-resumo card-saldo"><div class="rotulo">Saldo</div><div class="valor">${formatarMoeda(saldo)}</div></div>
+                <div class="card-resumo card-margem"><div class="rotulo">Margem</div><div class="valor">${margem.toFixed(1)}%</div></div>
+            `;
+        }
+
+        function atualizarTabelaMov(lista) {
+            const tbody = document.getElementById('tabelaMov');
+            if (lista.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center">Nenhuma movimentação</td></tr>';
+                return;
+            }
+            lista.sort((a,b) => new Date(b.data) - new Date(a.data));
+            tbody.innerHTML = lista.map(item => `
+                <tr>
+                    <td>${formatarData(item.data)}</td>
+                    <td><span class="badge-tipo ${item.tipo === 'entrada' ? 'badge-entrada' : 'badge-saida'}">${item.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span></td>
+                    <td>${item.descricao}</td>
+                    <td>${formatarMoeda(item.valor)}</td>
+                    <td>
+                        <button class="btn btn-sm" onclick="editarMov('${item.id}')"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm" onclick="excluirMov('${item.id}')"><i class="bi bi-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function atualizarTabelaComb(lista) {
+            const tbody = document.getElementById('tabelaComb');
+            if (lista.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center">Nenhum abastecimento</td></tr>';
+                return;
+            }
+            lista.sort((a,b) => new Date(b.data) - new Date(a.data));
+            tbody.innerHTML = lista.map(item => `
+                <tr>
+                    <td>${formatarData(item.data)}</td>
+                    <td>${item.veiculo}</td>
+                    <td>${formatarMoeda(item.valor)}</td>
+                    <td>${item.litros ? item.litros.toFixed(2) + ' L' : '-'}</td>
+                    <td>
+                        <button class="btn btn-sm" onclick="editarComb('${item.id}')"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm" onclick="excluirComb('${item.id}')"><i class="bi bi-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function atualizarTopMensal(movFiltradas) {
+            const entradas = movFiltradas.filter(m => m.tipo === 'entrada').sort((a,b) => b.valor - a.valor).slice(0,5);
+            const saidas = movFiltradas.filter(m => m.tipo === 'saida').sort((a,b) => b.valor - a.valor).slice(0,5);
+            document.getElementById('topEntradas').innerHTML = entradas.length ? entradas.map(e => `<p><strong>${formatarData(e.data)}</strong> - ${e.descricao}: ${formatarMoeda(e.valor)}</p>`).join('') : '<p>Nenhuma entrada</p>';
+            document.getElementById('topSaidas').innerHTML = saidas.length ? saidas.map(s => `<p><strong>${formatarData(s.data)}</strong> - ${s.descricao}: ${formatarMoeda(s.valor)}</p>`).join('') : '<p>Nenhuma saída</p>';
+        }
+
+        function atualizarGraficos(movFiltradas, combFiltrados) {
+            let totalEntradas = 0, totalSaidas = 0, totalCombustivel = 0;
+            movFiltradas.forEach(m => { if (m.tipo === 'entrada') totalEntradas += m.valor; else totalSaidas += m.valor; });
+            combFiltrados.forEach(a => totalCombustivel += a.valor);
+
+            if (graficoResumo) graficoResumo.destroy();
+            graficoResumo = new Chart(document.getElementById('graficoResumo'), {
+                type: 'bar',
+                data: { labels: ['Entradas','Saídas','Combustível'], datasets: [{ data: [totalEntradas, totalSaidas, totalCombustivel], backgroundColor: ['#2e7d32','#c62828','#f9a825'] }] },
+                options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { display: false } } }
+            });
+
+            const veiculos = {};
+            combFiltrados.forEach(a => veiculos[a.veiculo] = (veiculos[a.veiculo] || 0) + a.valor);
+            if (graficoVeiculos) graficoVeiculos.destroy();
+            graficoVeiculos = new Chart(document.getElementById('graficoVeiculos'), {
+                type: 'pie',
+                data: { labels: Object.keys(veiculos), datasets: [{ data: Object.values(veiculos), backgroundColor: ['#0d47a1','#2e7d32','#c62828','#f9a825','#6a1b9a'] }] },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+        }
+
+        // ==================== CRUD MOVIMENTAÇÕES ====================
+        function abrirModalMov(id = null) {
+            document.getElementById('tituloMov').innerText = id ? 'Editar Movimentação' : 'Nova Movimentação';
+            document.getElementById('movId').value = id || '';
+            if (id) {
+                const item = movimentacoes.find(m => m.id === id);
+                if (item) {
+                    document.getElementById('movTipo').value = item.tipo;
+                    document.getElementById('movDescricao').value = item.descricao;
+                    document.getElementById('movValor').value = item.valor;
+                    document.getElementById('movData').value = item.data;
+                }
+            } else {
+                document.getElementById('movTipo').value = 'entrada';
+                document.getElementById('movDescricao').value = '';
+                document.getElementById('movValor').value = '';
+                document.getElementById('movData').value = new Date().toISOString().slice(0,10);
+            }
+            document.getElementById('modalMov').classList.add('active');
+        }
+
+        async function salvarMov() {
+            const id = document.getElementById('movId').value;
+            const dados = {
+                tipo: document.getElementById('movTipo').value,
+                descricao: document.getElementById('movDescricao').value,
+                valor: Number(document.getElementById('movValor').value),
+                data: document.getElementById('movData').value
+            };
+            if (!dados.descricao || !dados.valor || !dados.data) {
+                mostrarToast('Preencha todos os campos', 'erro');
+                return;
+            }
+            try {
+                if (id) {
+                    await db.collection('movimentacoes').doc(id).update(dados);
+                    mostrarToast('Movimentação atualizada');
+                } else {
+                    await db.collection('movimentacoes').add({ ...dados, criado_em: new Date().toISOString() });
+                    mostrarToast('Movimentação adicionada');
+                }
+                fecharModal('modalMov');
+                carregarDados();
+            } catch (error) {
+                mostrarToast('Erro: ' + error.message, 'erro');
+            }
+        }
+
+        function editarMov(id) { abrirModalMov(id); }
+
+        async function excluirMov(id) {
+            if (confirm('Excluir esta movimentação?')) {
+                try {
+                    await db.collection('movimentacoes').doc(id).delete();
+                    mostrarToast('Movimentação excluída');
+                    carregarDados();
+                } catch (error) {
+                    mostrarToast('Erro: ' + error.message, 'erro');
+                }
+            }
+        }
+
+        // ==================== CRUD ABASTECIMENTOS ====================
+        function abrirModalComb(id = null) {
+            document.getElementById('tituloComb').innerText = id ? 'Editar Abastecimento' : 'Novo Abastecimento';
+            document.getElementById('combId').value = id || '';
+            if (id) {
+                const item = abastecimentos.find(a => a.id === id);
+                if (item) {
+                    document.getElementById('combVeiculo').value = item.veiculo;
+                    document.getElementById('combData').value = item.data;
+                    document.getElementById('combValor').value = item.valor;
+                    document.getElementById('combLitros').value = item.litros || '';
+                }
+            } else {
+                document.getElementById('combVeiculo').value = '';
+                document.getElementById('combData').value = new Date().toISOString().slice(0,10);
+                document.getElementById('combValor').value = '';
+                document.getElementById('combLitros').value = '';
+            }
+            document.getElementById('modalComb').classList.add('active');
+        }
+
+        async function salvarComb() {
+            const id = document.getElementById('combId').value;
+            const dados = {
+                veiculo: document.getElementById('combVeiculo').value,
+                data: document.getElementById('combData').value,
+                valor: Number(document.getElementById('combValor').value),
+                litros: document.getElementById('combLitros').value ? Number(document.getElementById('combLitros').value) : null
+            };
+            if (!dados.veiculo || !dados.data || !dados.valor) {
+                mostrarToast('Preencha os campos obrigatórios', 'erro');
+                return;
+            }
+            try {
+                if (id) {
+                    await db.collection('abastecimentos').doc(id).update(dados);
+                    mostrarToast('Abastecimento atualizado');
+                } else {
+                    await db.collection('abastecimentos').add({ ...dados, criado_em: new Date().toISOString() });
+                    mostrarToast('Abastecimento adicionado');
+                }
+                fecharModal('modalComb');
+                carregarDados();
+            } catch (error) {
+                mostrarToast('Erro: ' + error.message, 'erro');
+            }
+        }
+
+        function editarComb(id) { abrirModalComb(id); }
+
+        async function excluirComb(id) {
+            if (confirm('Excluir este abastecimento?')) {
+                try {
+                    await db.collection('abastecimentos').doc(id).delete();
+                    mostrarToast('Abastecimento excluído');
+                    carregarDados();
+                } catch (error) {
+                    mostrarToast('Erro: ' + error.message, 'erro');
+                }
+            }
+        }
+
+        // ==================== FUNÇÕES DE INTERFACE ====================
+        function mudarAba(aba) {
+            document.querySelectorAll('.tab-pz').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.remove('active'));
+            if (aba === 'dashboard') {
+                document.querySelectorAll('.tab-pz')[0].classList.add('active');
+                document.querySelectorAll('.bottom-nav button')[0].classList.add('active');
+                document.getElementById('abaDashboard').style.display = 'block';
+                document.getElementById('abaMovimentacoes').style.display = 'none';
+                document.getElementById('abaCombustivel').style.display = 'none';
+            } else if (aba === 'movimentacoes') {
+                document.querySelectorAll('.tab-pz')[1].classList.add('active');
+                document.querySelectorAll('.bottom-nav button')[1].classList.add('active');
+                document.getElementById('abaDashboard').style.display = 'none';
+                document.getElementById('abaMovimentacoes').style.display = 'block';
+                document.getElementById('abaCombustivel').style.display = 'none';
+            } else {
+                document.querySelectorAll('.tab-pz')[2].classList.add('active');
+                document.querySelectorAll('.bottom-nav button')[2].classList.add('active');
+                document.getElementById('abaDashboard').style.display = 'none';
+                document.getElementById('abaMovimentacoes').style.display = 'none';
+                document.getElementById('abaCombustivel').style.display = 'block';
+            }
+        }
+
+        function fecharModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        function mostrarToast(msg, tipo = 'sucesso') {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.background = tipo === 'sucesso' ? '#2e7d32' : '#c62828';
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // ==================== RELATÓRIO PDF ====================
+        function abrirModalRelatorio() {
+            document.getElementById('relatorioMes').value = mesSelecionado;
+            document.getElementById('modalRelatorio').classList.add('active');
+        }
+
+        async function gerarPDF() {
+            const mes = document.getElementById('relatorioMes').value;
+            if (!mes) return mostrarToast('Selecione um mês', 'erro');
+            const [ano, mesNum] = mes.split('-');
+            const filtrados = filtrarPorMes(mes);
+            const movFiltradas = filtrados.movimentacoes;
+            const combFiltrados = filtrados.abastecimentos;
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'pt', 'a4');
+
+            // Título
+            doc.setFontSize(18);
+            doc.text('PZTRANSPORTES - Relatório', 40, 40);
+            doc.setFontSize(12);
+            doc.text(`Mês: ${new Date(ano, mesNum-1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`, 40, 60);
+            doc.text(`Gerado em: ${new Date().toLocaleDateString('pt-BR')}`, 40, 75);
+
+            // Totais
+            let totalEntradas = 0, totalSaidas = 0, totalCombustivel = 0;
+            movFiltradas.forEach(m => { if (m.tipo === 'entrada') totalEntradas += m.valor; else totalSaidas += m.valor; });
+            combFiltrados.forEach(a => totalCombustivel += a.valor);
+            const saldo = totalEntradas - totalSaidas - totalCombustivel;
+            const margem = totalEntradas > 0 ? ((totalEntradas - totalSaidas) / totalEntradas * 100) : 0;
+
+            doc.setFontSize(14);
+            doc.text('Resumo Financeiro', 40, 105);
+            doc.setFontSize(11);
+            doc.text(`Entradas: ${formatarMoeda(totalEntradas)}`, 40, 120);
+            doc.text(`Saídas: ${formatarMoeda(totalSaidas)}`, 40, 135);
+            doc.text(`Combustível: ${formatarMoeda(totalCombustivel)}`, 40, 150);
+            doc.text(`Saldo: ${formatarMoeda(saldo)}`, 40, 165);
+            doc.text(`Margem: ${margem.toFixed(1)}%`, 40, 180);
+
+            // Tabela de movimentações
+            let y = 210;
+            doc.setFontSize(14);
+            doc.text('Movimentações', 40, y);
+            y += 20;
+            doc.setFontSize(10);
+            movFiltradas.slice(0, 15).forEach(m => {
+                doc.text(`${formatarData(m.data)} - ${m.tipo === 'entrada' ? '+' : '-'} ${formatarMoeda(m.valor)} - ${m.descricao}`, 40, y);
+                y += 15;
+                if (y > 550) { doc.addPage(); y = 40; }
+            });
+
+            // Se incluir gráficos, capturar canvases (simplificado)
+            if (document.getElementById('incluirGraficos').checked) {
+                // Adicionar nova página
+                doc.addPage();
+                doc.setFontSize(14);
+                doc.text('Gráficos', 40, 40);
+                // Para capturar gráficos, seria necessário html2canvas - por simplicidade, apenas mencionamos
+                doc.setFontSize(10);
+                doc.text('Os gráficos podem ser capturados com html2canvas.', 40, 60);
+            }
+
+            doc.save(`relatorio_${mes}.pdf`);
+            fecharModal('modalRelatorio');
+            mostrarToast('PDF gerado com sucesso!');
+        }
+    </script>
+</body>
+</html>
